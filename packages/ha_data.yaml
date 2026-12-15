@@ -1,0 +1,137 @@
+# =============================================================================
+# Dati da Home Assistant.
+# Le entita' sono SEGNAPOSTO: sovrascrivile nel tuo YAML di deploy
+# (sezione substitutions), senza toccare questo file.
+# =============================================================================
+
+substitutions:
+  # --- Consumi -------------------------------------------------------------
+  ent_power_total: sensor.power_total        # W, consumo istantaneo casa
+  ent_power_sub: sensor.power_sub            # W, consumo secondario (es. un piano)
+  label_power_sub: "Primo piano"
+  power_warn: "4500"                         # W, soglia arancio
+  power_limit: "6000"                        # W, soglia rossa
+  power_limit_label: "6 kW"
+  power_max_scale: "7000"                    # W, fondo scala dell'arco
+
+  # --- Meteo ---------------------------------------------------------------
+  ent_weather: weather.home                  # condizione, temperatura, umidita', vento
+  wind_unit: "km/h"                          # come lo espone la tua entita' weather
+  # Previsioni a 3 giorni: sensore template creato con ha/forecast-template.yaml
+  ent_forecast: sensor.radar_forecast
+
+sensor:
+  # --- Consumi -------------------------------------------------------------
+  - platform: homeassistant
+    id: ha_power_total
+    entity_id: ${ent_power_total}
+    on_value:
+      - script.execute: update_power
+
+  - platform: homeassistant
+    id: ha_power_sub
+    entity_id: ${ent_power_sub}
+    on_value:
+      - lvgl.label.update:
+          id: lbl_power_sub
+          text: !lambda 'return isnan(x) ? std::string("-- W") : str_sprintf("%.0f W", x);'
+
+  # --- Meteo attuale -------------------------------------------------------
+  - platform: homeassistant
+    id: ha_w_temp
+    entity_id: ${ent_weather}
+    attribute: temperature
+    on_value:
+      - lvgl.label.update:
+          id: lbl_w_temp
+          text: !lambda 'return isnan(x) ? std::string("--") : str_sprintf("%.1f°", x);'
+  - platform: homeassistant
+    id: ha_w_hum
+    entity_id: ${ent_weather}
+    attribute: humidity
+    on_value:
+      - lvgl.label.update:
+          id: lbl_w_hum
+          text: !lambda 'return isnan(x) ? std::string("--") : str_sprintf("%.0f%%", x);'
+  - platform: homeassistant
+    id: ha_w_wind
+    entity_id: ${ent_weather}
+    attribute: wind_speed
+    on_value:
+      - lvgl.label.update:
+          id: lbl_w_wind
+          text: !lambda 'return isnan(x) ? std::string("--") : str_sprintf("%.0f ${wind_unit}", x);'
+
+  # --- Previsioni: massime e minime ----------------------------------------
+  - platform: homeassistant
+    id: ha_d1_hi
+    entity_id: ${ent_forecast}
+    attribute: d1_hi
+    on_value: [script.execute: update_forecast_temps]
+  - platform: homeassistant
+    id: ha_d1_lo
+    entity_id: ${ent_forecast}
+    attribute: d1_lo
+    on_value: [script.execute: update_forecast_temps]
+  - platform: homeassistant
+    id: ha_d2_hi
+    entity_id: ${ent_forecast}
+    attribute: d2_hi
+    on_value: [script.execute: update_forecast_temps]
+  - platform: homeassistant
+    id: ha_d2_lo
+    entity_id: ${ent_forecast}
+    attribute: d2_lo
+    on_value: [script.execute: update_forecast_temps]
+  - platform: homeassistant
+    id: ha_d3_hi
+    entity_id: ${ent_forecast}
+    attribute: d3_hi
+    on_value: [script.execute: update_forecast_temps]
+  - platform: homeassistant
+    id: ha_d3_lo
+    entity_id: ${ent_forecast}
+    attribute: d3_lo
+    on_value: [script.execute: update_forecast_temps]
+
+text_sensor:
+  # Condizione attuale (stato dell'entita' weather: sunny, rainy, ...)
+  - platform: homeassistant
+    id: ha_w_cond
+    entity_id: ${ent_weather}
+    on_value: [script.execute: update_weather_icons]
+
+  # --- Previsioni: giorno e condizione -------------------------------------
+  - platform: homeassistant
+    id: ha_d1_day
+    entity_id: ${ent_forecast}
+    attribute: d1_day
+    on_value:
+      - lvgl.label.update: {id: lbl_d1_day, text: !lambda 'return x;'}
+  - platform: homeassistant
+    id: ha_d2_day
+    entity_id: ${ent_forecast}
+    attribute: d2_day
+    on_value:
+      - lvgl.label.update: {id: lbl_d2_day, text: !lambda 'return x;'}
+  - platform: homeassistant
+    id: ha_d3_day
+    entity_id: ${ent_forecast}
+    attribute: d3_day
+    on_value:
+      - lvgl.label.update: {id: lbl_d3_day, text: !lambda 'return x;'}
+  - platform: homeassistant
+    id: ha_d1_cond
+    entity_id: ${ent_forecast}
+    attribute: d1_cond
+    on_value: [script.execute: update_weather_icons]
+  - platform: homeassistant
+    id: ha_d2_cond
+    entity_id: ${ent_forecast}
+    attribute: d2_cond
+    on_value: [script.execute: update_weather_icons]
+  - platform: homeassistant
+    id: ha_d3_cond
+    entity_id: ${ent_forecast}
+    attribute: d3_cond
+    on_value: [script.execute: update_weather_icons]

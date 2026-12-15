@@ -1,0 +1,60 @@
+# =============================================================================
+# Previsioni a 3 giorni per il pannello Radar 360.
+#
+# Le entita' weather non espongono piu' le previsioni come attributo: vanno
+# lette con l'azione weather.get_forecasts. Questo sensore template lo fa ogni
+# ora (e all'avvio di HA / al reload dei template) e pubblica i prossimi
+# 3 giorni (da domani) come attributi semplici che ESPHome puo' leggere:
+#   d1_day / d1_cond / d1_hi / d1_lo   ... fino a d3_*
+#
+# Come usarlo: incollalo nel tuo configuration.yaml (o in un file incluso
+# sotto `template:`), cambia weather.home in `src` con la tua entita' e ricarica
+# i template. Il sensore risultante e' sensor.radar_forecast.
+# =============================================================================
+
+template:
+  - trigger:
+      - trigger: time_pattern
+        minutes: 5
+      - trigger: homeassistant
+        event: start
+      - trigger: event
+        event_type: event_template_reloaded
+    action:
+      - variables:
+          src: weather.home            # <-- la tua entita' weather
+      - action: weather.get_forecasts
+        target:
+          entity_id: "{{ src }}"
+        data:
+          type: daily
+        response_variable: fc
+      - variables:
+          # solo i giorni da domani in poi (alcune integrazioni includono oggi)
+          days: >
+            {% set ns = namespace(d=[]) %}
+            {% for f in fc[src].forecast %}
+              {% if (f.datetime | as_datetime | as_local).date() > now().date() %}
+                {% set ns.d = ns.d + [f] %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.d[:3] }}
+          wd: ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom']
+    sensor:
+      - name: "Radar forecast"
+        unique_id: radar_panel_forecast
+        icon: mdi:weather-partly-cloudy
+        state: "{{ days | count }}"
+        attributes:
+          d1_day:  "{{ wd[(days[0].datetime | as_datetime | as_local).weekday()] if days | count > 0 else '--' }}"
+          d1_cond: "{{ days[0].condition if days | count > 0 else 'unknown' }}"
+          d1_hi:   "{{ days[0].temperature if days | count > 0 else none }}"
+          d1_lo:   "{{ days[0].templow if days | count > 0 else none }}"
+          d2_day:  "{{ wd[(days[1].datetime | as_datetime | as_local).weekday()] if days | count > 1 else '--' }}"
+          d2_cond: "{{ days[1].condition if days | count > 1 else 'unknown' }}"
+          d2_hi:   "{{ days[1].temperature if days | count > 1 else none }}"
+          d2_lo:   "{{ days[1].templow if days | count > 1 else none }}"
+          d3_day:  "{{ wd[(days[2].datetime | as_datetime | as_local).weekday()] if days | count > 2 else '--' }}"
+          d3_cond: "{{ days[2].condition if days | count > 2 else 'unknown' }}"
+          d3_hi:   "{{ days[2].temperature if days | count > 2 else none }}"
+          d3_lo:   "{{ days[2].templow if days | count > 2 else none }}"

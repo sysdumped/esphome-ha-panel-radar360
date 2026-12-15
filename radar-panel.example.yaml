@@ -1,0 +1,44 @@
+# =============================================================================
+# Esempio di deploy. Copialo nella cartella ESPHome (es. radar-panel.yaml),
+# cambia le substitutions con le TUE entita' e installa.
+# =============================================================================
+
+substitutions:
+  # PRIMO FLASH (dal firmware di serie): lascia radar21en, e' obbligatorio.
+  # Dopo, se vuoi, rinominalo (es. radar-panel) e aggiorna via OTA ESPHome.
+  device_name: radar21en
+  friendly_name: Radar Panel
+  # display_rotation: "180"
+
+  # Consumi
+  ent_power_total: sensor.power_total
+  ent_power_sub: sensor.power_sub
+  label_power_sub: "Primo piano"
+  power_warn: "4500"
+  power_limit: "6000"
+  power_limit_label: "6 kW"
+  power_max_scale: "7000"
+
+  # Meteo
+  ent_weather: weather.home
+  wind_unit: "km/h"
+  ent_forecast: sensor.radar_forecast     # vedi ha/forecast-template.yaml
+
+packages:
+  radar_panel:
+    url: https://github.com/sysdumped/esphome-ha-panel-radar360
+    # Sviluppo: main + refresh always (scarica le modifiche a ogni build).
+    # Stabile:   un tag (es. v0.1.0) + refresh never.
+    ref: main
+    refresh: always
+    files:
+      - packages/hardware/geekmagic-radar-360.yaml
+      - packages/base.yaml
+      - packages/ha_data.yaml
+      - packages/ui.yaml
+
+  # In alternativa, con il repo clonato in locale:
+  # hardware: !include esphome-ha-panel-radar360/packages/hardware/geekmagic-radar-360.yaml
+  # base:     !include esphome-ha-panel-radar360/packages/base.yaml
+  # ha_data:  !include esphome-ha-panel-radar360/packages/ha_data.yaml
+  # ui:       !include esphome-ha-panel-radar360/packages/ui.yaml

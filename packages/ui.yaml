@@ -1,0 +1,392 @@
+# =============================================================================
+# UI LVGL 360x360 tonda
+#   Pagina "Consumo": arco ad anello, watt al centro, consumo secondario
+#   Pagina "Meteo":   condizione e temperatura attuali, umidita', vento,
+#                     previsioni a 3 giorni
+# Tasto: pressione breve = pagina successiva, lunga = schermo on/off.
+# =============================================================================
+
+script:
+  - id: update_clock
+    then:
+      - lvgl.label.update:
+          id: lbl_clock
+          text: !lambda |-
+            auto t = id(ha_time).now();
+            return t.is_valid() ? t.strftime("%H:%M") : std::string("--:--");
+
+  - id: update_power
+    then:
+      - lvgl.arc.update:
+          id: arc_power
+          value: !lambda |-
+            float w = id(ha_power_total).state;
+            if (isnan(w) || w < 0) return 0;
+            return (int) std::min(w, (float) ${power_max_scale});
+          indicator:
+            arc_color: !lambda |-
+              float w = id(ha_power_total).state;
+              if (w >= ${power_limit}) return lv_color_hex(0xE5484D);
+              if (w >= ${power_warn})  return lv_color_hex(0xF5A524);
+              return lv_color_hex(0x30A46C);
+      - lvgl.label.update:
+          id: lbl_power
+          text: !lambda |-
+            float w = id(ha_power_total).state;
+            return isnan(w) ? std::string("--") : str_sprintf("%.0f", w);
+      - lvgl.label.update:
+          id: lbl_power_state
+          text: !lambda |-
+            float w = id(ha_power_total).state;
+            if (isnan(w)) return std::string("");
+            if (w >= ${power_limit}) return std::string("Oltre il limite");
+            if (w >= ${power_warn})  return std::string("Vicino al limite");
+            return std::string("Nella norma");
+          text_color: !lambda |-
+            float w = id(ha_power_total).state;
+            if (w >= ${power_limit}) return lv_color_hex(0xE5484D);
+            if (w >= ${power_warn})  return lv_color_hex(0xF5A524);
+            return lv_color_hex(0x30A46C);
+
+  # Icone e testo meteo per la condizione attuale e i 3 giorni di previsione
+  - id: update_weather_icons
+    then:
+      - lambda: |-
+          struct Cond { const char *key, *icon, *text; uint32_t color; };
+          static const Cond conds[] = {
+            {"sunny",           "\U000F0599", "Sereno",              0xF5A524},
+            {"clear-night",     "\U000F0594", "Sereno",              0xB4BCD0},
+            {"partlycloudy",    "\U000F0595", "Poco nuvoloso",       0xD9DDE6},
+            {"cloudy",          "\U000F0590", "Nuvoloso",            0xB4BCD0},
+            {"fog",             "\U000F0591", "Nebbia",              0xB4BCD0},
+            {"hail",            "\U000F0592", "Grandine",            0x8EC5FF},
+            {"lightning",       "\U000F0593", "Temporale",           0xF5A524},
+            {"lightning-rainy", "\U000F067E", "Temporale",           0xF5A524},
+            {"pouring",         "\U000F0596", "Pioggia forte",       0x4CA3FF},
+            {"rainy",           "\U000F0597", "Pioggia",             0x4CA3FF},
+            {"snowy",           "\U000F0598", "Neve",                0xE6E9EF},
+            {"snowy-rainy",     "\U000F067F", "Pioggia e neve",      0x8EC5FF},
+            {"windy",           "\U000F059D", "Vento",               0xD9DDE6},
+            {"windy-variant",   "\U000F059E", "Vento e nuvole",      0xD9DDE6},
+            {"exceptional",     "\U000F05D6", "Eccezionale",         0xE5484D},
+          };
+          auto find = [&](const std::string &c) -> const Cond * {
+            for (const auto &e : conds)
+              if (c == e.key) return &e;
+            return nullptr;
+          };
+          auto set_icon = [&](lv_obj_t *lbl, const std::string &c) {
+            const Cond *e = find(c);
+            lv_label_set_text(lbl, e ? e->icon : "\U000F05D6");
+            lv_obj_set_style_text_color(lbl, lv_color_hex(e ? e->color : 0x8B93A7), LV_PART_MAIN);
+          };
+          set_icon(id(lbl_w_icon), id(ha_w_cond).state);
+          set_icon(id(lbl_d1_icon), id(ha_d1_cond).state);
+          set_icon(id(lbl_d2_icon), id(ha_d2_cond).state);
+          set_icon(id(lbl_d3_icon), id(ha_d3_cond).state);
+          const Cond *now = find(id(ha_w_cond).state);
+          lv_label_set_text(id(lbl_w_text), now ? now->text : "--");
+
+  - id: update_forecast_temps
+    then:
+      - lambda: |-
+          auto fmt = [](float hi, float lo) -> std::string {
+            if (isnan(hi) || isnan(lo)) return "--";
+            return str_sprintf("%.0f°/%.0f°", hi, lo);
+          };
+          lv_label_set_text(id(lbl_d1_t), fmt(id(ha_d1_hi).state, id(ha_d1_lo).state).c_str());
+          lv_label_set_text(id(lbl_d2_t), fmt(id(ha_d2_hi).state, id(ha_d2_lo).state).c_str());
+          lv_label_set_text(id(lbl_d3_t), fmt(id(ha_d3_hi).state, id(ha_d3_lo).state).c_str());
+
+  # --- Tasto (chiamati dal file hardware) -----------------------------------
+  - id: btn_short
+    then:
+      - if:
+          condition:
+            lambda: 'return id(screen_off);'
+          then:
+            - lambda: |-
+                id(screen_off) = false;
+                id(sw_screen).publish_state(true);
+            - script.execute: apply_brightness
+          else:
+            - lambda: 'id(rotate_counter) = 0;'
+            - lvgl.page.next:
+  - id: btn_long
+    then:
+      - lambda: |-
+          id(screen_off) = !id(screen_off);
+          id(sw_screen).publish_state(!id(screen_off));
+      - script.execute: apply_brightness
+
+# -----------------------------------------------------------------------------
+font:
+  - file: "gfonts://Roboto"
+    id: f_small
+    size: 17
+    bpp: 4
+    glyphs: &txt_glyphs " !%+,-./0123456789:;°ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzàèéìòù'·()"
+  - file: "gfonts://Roboto@500"
+    id: f_med
+    size: 22
+    bpp: 4
+    glyphs: *txt_glyphs
+  - file: "gfonts://Roboto@300"
+    id: f_big
+    size: 64
+    bpp: 4
+    glyphs: " -.0123456789°"
+  - file: "https://github.com/Templarian/MaterialDesign-Webfont/raw/v7.4.47/fonts/materialdesignicons-webfont.ttf"
+    id: f_icons
+    size: 20
+    bpp: 4
+    glyphs: &icon_glyphs [
+      "\U000F0241",  # flash
+      "\U000F058E",  # water-percent
+      "\U000F059D",  # weather-windy
+      "\U000F05A9",  # wifi
+      "\U000F05AA",  # wifi-off
+    ]
+  - file: "https://github.com/Templarian/MaterialDesign-Webfont/raw/v7.4.47/fonts/materialdesignicons-webfont.ttf"
+    id: f_icons_fc
+    size: 34
+    bpp: 4
+    glyphs: &weather_glyphs [
+      "\U000F0599",  # weather-sunny
+      "\U000F0594",  # weather-night
+      "\U000F0595",  # weather-partly-cloudy
+      "\U000F0590",  # weather-cloudy
+      "\U000F0591",  # weather-fog
+      "\U000F0592",  # weather-hail
+      "\U000F0593",  # weather-lightning
+      "\U000F067E",  # weather-lightning-rainy
+      "\U000F0596",  # weather-pouring
+      "\U000F0597",  # weather-rainy
+      "\U000F0598",  # weather-snowy
+      "\U000F067F",  # weather-snowy-rainy
+      "\U000F059D",  # weather-windy
+      "\U000F059E",  # weather-windy-variant
+      "\U000F05D6",  # alert-circle-outline
+    ]
+  - file: "https://github.com/Templarian/MaterialDesign-Webfont/raw/v7.4.47/fonts/materialdesignicons-webfont.ttf"
+    id: f_icons_big
+    size: 72
+    bpp: 4
+    glyphs: *weather_glyphs
+
+color:
+  - id: c_bg
+    hex: "0E1116"
+  - id: c_muted
+    hex: "8B93A7"
+  - id: c_text
+    hex: "E6E9EF"
+  - id: c_track
+    hex: "252B36"
+
+# Indicatore connessione HA (sotto l'orologio)
+interval:
+  - interval: 5s
+    then:
+      - if:
+          condition: api.connected
+          then:
+            - lvgl.widget.hide: ico_status
+          else:
+            - lvgl.widget.show: ico_status
+
+# -----------------------------------------------------------------------------
+lvgl:
+  displays: [tft_display]
+  rotation: ${display_rotation}
+  buffer_size: 25%
+  page_wrap: true
+  log_level: ${lvgl_log_level}
+  bg_color: c_bg
+  style_definitions:
+    - id: muted
+      text_color: c_muted
+    - id: plain
+      bg_opa: TRANSP
+      text_color: c_text        # il tema di default darebbe testo scuro agli obj
+      border_width: 0
+      pad_all: 0
+
+  # Orologio comune in alto
+  top_layer:
+    text_color: c_text
+    text_font: f_small
+    widgets:
+      - label:
+          id: lbl_clock
+          align: TOP_MID
+          y: 36
+          text_font: f_med
+          text: "--:--"
+      - label:
+          id: ico_status
+          align: TOP_MID
+          x: 52
+          y: 40
+          text_font: f_icons
+          text_color: 0xE5484D
+          text: "\U000F05AA"
+
+  pages:
+    # -------------------------------------------------------------------------
+    - id: page_consumo
+      bg_color: c_bg
+      text_color: c_text
+      text_font: f_small
+      widgets:
+        - arc:
+            id: arc_power
+            align: CENTER
+            width: 344
+            height: 344
+            min_value: 0
+            max_value: ${power_max_scale}
+            value: 0
+            start_angle: 135
+            end_angle: 45
+            adjustable: false
+            clickable: false
+            arc_width: 20
+            arc_color: c_track
+            arc_rounded: true
+            indicator:
+              arc_width: 20
+              arc_color: 0x30A46C
+              arc_rounded: true
+            knob:
+              opa: TRANSP
+        - label:
+            align: CENTER
+            y: -74
+            styles: muted
+            text_font: f_icons
+            text: "\U000F0241"
+        - label:
+            id: lbl_power
+            align: CENTER
+            y: -28
+            text_font: f_big
+            text: "--"
+        - label:
+            align: CENTER
+            y: 22
+            styles: muted
+            text: "W · limite ${power_limit_label}"
+        - label:
+            id: lbl_power_state
+            align: CENTER
+            y: 50
+            text: ""
+        - label:
+            align: CENTER
+            y: 106
+            styles: muted
+            text: "${label_power_sub}"
+        - label:
+            id: lbl_power_sub
+            align: CENTER
+            y: 132
+            text_font: f_med
+            text: "-- W"
+
+    # -------------------------------------------------------------------------
+    - id: page_meteo
+      bg_color: c_bg
+      text_color: c_text
+      text_font: f_small
+      widgets:
+        # Icona + temperatura attuale
+        - obj:
+            styles: plain
+            scrollbar_mode: "OFF"
+            align: TOP_MID
+            y: 72
+            width: SIZE_CONTENT
+            height: SIZE_CONTENT
+            layout:
+              type: flex
+              flex_flow: ROW
+              flex_align_cross: CENTER
+              pad_column: 10
+            widgets:
+              - label:
+                  id: lbl_w_icon
+                  text_font: f_icons_big
+                  text_color: c_muted
+                  text: "\U000F05D6"
+              - label:
+                  id: lbl_w_temp
+                  text_font: f_big
+                  text: "--"
+        - label:
+            id: lbl_w_text
+            align: TOP_MID
+            y: 154
+            text_font: f_med
+            text: "--"
+        # Umidita' e vento
+        - obj:
+            styles: plain
+            scrollbar_mode: "OFF"
+            align: TOP_MID
+            y: 186
+            width: SIZE_CONTENT
+            height: SIZE_CONTENT
+            layout:
+              type: flex
+              flex_flow: ROW
+              flex_align_cross: CENTER
+              pad_column: 6
+            widgets:
+              - label: {styles: muted, text_font: f_icons, text: "\U000F058E"}
+              - label: {id: lbl_w_hum, text: "--"}
+              - label: {styles: muted, text_font: f_icons, text: "\U000F059D", pad_left: 14}
+              - label: {id: lbl_w_wind, text: "--"}
+        # Previsioni 3 giorni
+        - obj:
+            styles: plain
+            scrollbar_mode: "OFF"
+            align: TOP_MID
+            y: 222
+            width: 258
+            height: SIZE_CONTENT
+            layout:
+              type: flex
+              flex_flow: ROW
+              flex_align_main: SPACE_EVENLY
+            widgets:
+              - obj:
+                  styles: plain
+                  scrollbar_mode: "OFF"
+                  width: 86
+                  height: SIZE_CONTENT
+                  layout: {type: flex, flex_flow: COLUMN, flex_align_cross: CENTER, pad_row: 2}
+                  widgets:
+                    - label: {id: lbl_d1_day, styles: muted, width: 86, text_align: CENTER, text: "--"}
+                    - label: {id: lbl_d1_icon, text_font: f_icons_fc, text_color: c_muted, text: "\U000F05D6"}
+                    - label: {id: lbl_d1_t, width: 86, text_align: CENTER, text: "--"}
+              - obj:
+                  styles: plain
+                  scrollbar_mode: "OFF"
+                  width: 86
+                  height: SIZE_CONTENT
+                  layout: {type: flex, flex_flow: COLUMN, flex_align_cross: CENTER, pad_row: 2}
+                  widgets:
+                    - label: {id: lbl_d2_day, styles: muted, width: 86, text_align: CENTER, text: "--"}
+                    - label: {id: lbl_d2_icon, text_font: f_icons_fc, text_color: c_muted, text: "\U000F05D6"}
+                    - label: {id: lbl_d2_t, width: 86, text_align: CENTER, text: "--"}
+              - obj:
+                  styles: plain
+                  scrollbar_mode: "OFF"
+                  width: 86
+                  height: SIZE_CONTENT
+                  layout: {type: flex, flex_flow: COLUMN, flex_align_cross: CENTER, pad_row: 2}
+                  widgets:
+                    - label: {id: lbl_d3_day, styles: muted, width: 86, text_align: CENTER, text: "--"}
+                    - label: {id: lbl_d3_icon, text_font: f_icons_fc, text_color: c_muted, text: "\U000F05D6"}
+                    - label: {id: lbl_d3_t, width: 86, text_align: CENTER, text: "--"}
