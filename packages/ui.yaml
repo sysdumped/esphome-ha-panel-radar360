@@ -99,25 +99,42 @@ script:
           lv_label_set_text(id(lbl_d3_t), fmt(id(ha_d3_hi).state, id(ha_d3_lo).state).c_str());
 
   # --- Tasto (chiamati dal file hardware) -----------------------------------
+  # Nei primi 5 s dopo il boot il tasto e' ignorato (vedi on_boot in base.yaml).
   - id: btn_short
     then:
       - if:
           condition:
-            lambda: 'return id(screen_off);'
+            lambda: 'return !id(boot_ready);'
           then:
-            - lambda: |-
-                id(screen_off) = false;
-                id(sw_screen).publish_state(true);
-            - script.execute: apply_brightness
+            - logger.log: {format: "Tasto breve ignorato: boot in corso", tag: panel}
           else:
-            - lambda: 'id(rotate_counter) = 0;'
-            - lvgl.page.next:
+            - if:
+                condition:
+                  lambda: 'return id(screen_off);'
+                then:
+                  - lambda: |-
+                      id(screen_off) = false;
+                      id(sw_screen).publish_state(true);
+                      ESP_LOGI("panel", "Schermo acceso da tasto breve");
+                      id(ts_screen_reason).publish_state("tasto breve: acceso");
+                  - script.execute: apply_brightness
+                else:
+                  - lambda: 'id(rotate_counter) = 0;'
+                  - lvgl.page.next:
   - id: btn_long
     then:
-      - lambda: |-
-          id(screen_off) = !id(screen_off);
-          id(sw_screen).publish_state(!id(screen_off));
-      - script.execute: apply_brightness
+      - if:
+          condition:
+            lambda: 'return !id(boot_ready);'
+          then:
+            - logger.log: {format: "Tasto lungo ignorato: boot in corso", tag: panel}
+          else:
+            - lambda: |-
+                id(screen_off) = !id(screen_off);
+                id(sw_screen).publish_state(!id(screen_off));
+                ESP_LOGI("panel", "Schermo %s da tasto lungo", id(screen_off) ? "spento" : "acceso");
+                id(ts_screen_reason).publish_state(id(screen_off) ? "tasto lungo: spento" : "tasto lungo: acceso");
+            - script.execute: apply_brightness
 
 # -----------------------------------------------------------------------------
 font:

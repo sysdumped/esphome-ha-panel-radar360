@@ -28,6 +28,9 @@ non una foto del dispositivo. Sul dispositivo il font è Roboto.</sub>
 
 **Da Home Assistant** si regolano: luminosità giorno e notte, orari della fascia notturna,
 rotazione automatica delle pagine e relativo intervallo, schermo on/off.
+Lo stato dello schermo e le impostazioni sopravvivono a uno stacco di corrente. Il sensore
+diagnostico **Motivo schermo** dice chi l'ha acceso o spento l'ultima volta.
+Nei primi 5 secondi dopo l'avvio il tasto è ignorato.
 
 ## Hardware
 

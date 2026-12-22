@@ -23,6 +23,23 @@ esphome:
   name: ${device_name}
   friendly_name: ${friendly_name}
   min_version: 2025.7.0
+  on_boot:
+    priority: -100
+    then:
+      - lambda: |-
+          ESP_LOGI("panel", "Boot: schermo %s (stato salvato)", id(screen_off) ? "spento" : "acceso");
+          id(ts_screen_reason).publish_state(id(screen_off) ? "boot: spento (stato salvato)" : "boot: acceso");
+          id(sw_screen).publish_state(!id(screen_off));
+      - script.execute: apply_brightness
+      # Il tasto viene ignorato nei primi secondi: una lettura spuria al boot
+      # non deve poter spegnere lo schermo con la pressione lunga.
+      - delay: 5s
+      - lambda: 'id(boot_ready) = true;'
+
+# Salva in flash poco dopo ogni modifica (default 1 min): stato schermo,
+# luminosita' e orari sopravvivono anche a uno stacco di corrente ravvicinato.
+preferences:
+  flash_write_interval: 10s
 
 logger:
   level: ${log_level}
@@ -67,7 +84,11 @@ time:
         - script.execute: apply_brightness
 
 globals:
-  - id: screen_off            # spento a mano con la pressione lunga
+  - id: screen_off            # spento a mano (pressione lunga o switch da HA)
+    type: bool
+    restore_value: true         # mantiene lo stato anche dopo uno stacco di corrente
+    initial_value: "false"
+  - id: boot_ready            # true 5 s dopo il boot: da li' il tasto e' attivo
     type: bool
     restore_value: false
     initial_value: "false"
@@ -148,10 +169,16 @@ switch:
     restore_mode: DISABLED
     lambda: 'return !id(screen_off);'
     turn_on_action:
-      - lambda: 'id(screen_off) = false;'
+      - lambda: |-
+          id(screen_off) = false;
+          ESP_LOGI("panel", "Schermo acceso da switch");
+          id(ts_screen_reason).publish_state("switch: acceso");
       - script.execute: apply_brightness
     turn_off_action:
-      - lambda: 'id(screen_off) = true;'
+      - lambda: |-
+          id(screen_off) = true;
+          ESP_LOGI("panel", "Schermo spento da switch");
+          id(ts_screen_reason).publish_state("switch: spento");
       - script.execute: apply_brightness
 
 number:
@@ -232,3 +259,12 @@ number:
 binary_sensor:
   - platform: status
     name: "Stato"
+
+text_sensor:
+  # Diagnostica: chi ha acceso/spento lo schermo l'ultima volta
+  - platform: template
+    id: ts_screen_reason
+    name: "Motivo schermo"
+    icon: mdi:monitor-eye
+    entity_category: diagnostic
+    update_interval: never
