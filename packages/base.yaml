@@ -143,6 +143,9 @@ switch:
     id: sw_screen
     name: "Schermo"
     icon: mdi:monitor
+    # Lo stato viene dalla lambda: senza DISABLED ESPHome lo forzerebbe a OFF
+    # al boot, eseguendo turn_off_action (retroilluminazione spenta all'avvio).
+    restore_mode: DISABLED
     lambda: 'return !id(screen_off);'
     turn_on_action:
       - lambda: 'id(screen_off) = false;'
