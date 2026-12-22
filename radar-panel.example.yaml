@@ -8,7 +8,7 @@ substitutions:
   # Dopo, se vuoi, rinominalo (es. radar-panel) e aggiorna via OTA ESPHome.
   device_name: radar21en
   friendly_name: Radar Panel
-  # display_rotation: "180"
+  # display_rotation: "90"   # default: dispositivo appoggiato sulla sua base
 
   # Consumi
   ent_power_total: sensor.power_total

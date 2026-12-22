@@ -10,7 +10,7 @@ substitutions:
   device_name: radar21en
   friendly_name: Radar Panel
   timezone: Europe/Rome
-  display_rotation: "0"        # 0 / 90 / 180 / 270
+  display_rotation: "90"       # 90 = dispositivo sulla sua base; 0 / 90 / 180 / 270
   brightness_day: "80"         # %, valore iniziale (poi regolabile da HA)
   brightness_night: "10"       # %, valore iniziale (poi regolabile da HA)
   night_start: "22"            # ora di inizio notte, valore iniziale

@@ -98,7 +98,7 @@ ricarica i template.
 | `ent_weather` | `weather.home` | stato = condizione; attributi `temperature`, `humidity`, `wind_speed` |
 | `wind_unit` | `km/h` | solo testo, usa l'unità della tua entità |
 | `ent_forecast` | `sensor.radar_forecast` | vedi sezione previsioni |
-| `display_rotation` | `0` | 0 / 90 / 180 / 270 |
+| `display_rotation` | `90` | orientamento corretto con il dispositivo sulla sua base; 0 / 90 / 180 / 270 |
 | `brightness_day` / `brightness_night` | `80` / `10` | %, valori iniziali, poi da HA |
 | `night_start` / `night_end` | `22` / `7` | ore, valori iniziali, poi da HA (uguali = niente notte) |
 | `page_rotate_seconds` | `15` | valore iniziale, poi da HA |
@@ -119,9 +119,7 @@ secrets.example.yaml
 
 ## Limiti noti / TODO
 
-- Non ancora provato su hardware reale: config validata con ESPHome 2026.11 e UI
-  compilata ed eseguita su PC (host + SDL). Il pinout è quello verificato dal repo di
-  riferimento.
+- Provato su un Radar 360 reale (primo flash via `/api/ota`, poi OTA ESPHome).
 - Nessun touch: tutta l'interazione passa dal tasto o da Home Assistant.
 
 ## Licenza
